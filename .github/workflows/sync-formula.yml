@@ -1,0 +1,41 @@
+name: Sync Formula from maiyulao-cad main
+
+# Zero cross-repo secrets: this tap pulls Formula/maiyulao-cad.rb from the
+# main repo (kept current by release.yml's sync-back job) on a schedule and
+# commits with its own GITHUB_TOKEN. brew users then always get the latest
+# released version without anyone copying the Formula by hand.
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # daily 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-formula:
+    name: Pull Formula from daugf2527/maiyulao-cad main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Formula from main repo
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/daugf2527/maiyulao-cad/main/Formula/maiyulao-cad.rb \
+            -o Formula/maiyulao-cad.rb.new
+          # Sanity: refuse to commit anything that doesn't look like our Formula.
+          grep -q 'class MaiyulaoCad < Formula' Formula/maiyulao-cad.rb.new
+          grep -Eq 'version "[0-9]+\.[0-9]+\.[0-9]+"' Formula/maiyulao-cad.rb.new
+          mv Formula/maiyulao-cad.rb.new Formula/maiyulao-cad.rb
+      - name: Commit if changed
+        run: |
+          if git diff --quiet; then
+            echo "Formula already up to date."
+            exit 0
+          fi
+          VERSION="$(grep -Eo 'version "[0-9]+\.[0-9]+\.[0-9]+"' Formula/maiyulao-cad.rb | head -1 | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/maiyulao-cad.rb
+          git commit -m "chore: sync Formula to maiyulao-cad v$VERSION"
+          git push
